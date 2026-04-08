@@ -1,0 +1,511 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RUSH_GAME - Traffic Racing Pro</title>
+<style>
+    /* --- ENHANCED GRAPHICS ENGINE --- */
+    body { 
+        margin: 0; 
+        overflow: hidden; 
+        font-family: 'Segoe UI', Roboto, Helvetica, sans-serif; 
+        background: #0a0a0a; 
+    }
+
+    #gameArea { 
+        width: 350px; 
+        height: 100vh; 
+        margin: auto; 
+        position: relative; 
+        background: linear-gradient(90deg, #1a1a1a 0%, #222 50%, #1a1a1a 100%);
+        overflow: hidden; 
+        border-left: 4px solid #444; 
+        border-right: 4px solid #444;
+        box-shadow: 0 0 50px rgba(0,0,0,0.8);
+        perspective: 500px; /* Adds 3D depth */
+    }
+
+    /* Glassmorphism UI Bar */
+    #uiBar { 
+        position: absolute; 
+        top: 15px; left: 10px; right: 10px;
+        height: 50px; 
+        background: rgba(255, 255, 255, 0.05); 
+        backdrop-filter: blur(12px);
+        -webkit-backdrop-filter: blur(12px);
+        border-radius: 15px;
+        color: #00ffcc; 
+        display: flex; 
+        justify-content: space-between; 
+        align-items: center; 
+        padding: 0 15px; 
+        z-index: 1000; 
+        border: 1px solid rgba(255,255,255,0.1);
+    }
+
+    #scoreGroup { display: flex; flex-direction: column; }
+    #score { font-weight: bold; font-size: 14px; text-shadow: 0 0 8px #00ffcc; }
+    #level { font-size: 12px; color: #ffcc00; font-weight: bold; }
+
+    .btnGroup { display: flex; gap: 8px; }
+    #restartBtn, #pauseBtn, #muteBtn { 
+        width: 32px; height: 32px; border: none; color: white; 
+        border-radius: 50%; cursor: pointer; display: flex; 
+        justify-content: center; align-items: center; font-size: 14px;
+        transition: transform 0.2s;
+    }
+    #restartBtn:hover, #pauseBtn:hover { transform: scale(1.1); }
+    #muteBtn { background: #555; }
+    #pauseBtn { background: #444; }
+    #restartBtn { background: #e74c3c; }
+
+    /* Player Car & Animations */
+    .car { 
+        width: 50px; height: 80px; position: absolute; 
+        background: linear-gradient(to bottom, #ff4d4d, #b30000);
+        border-radius: 6px; bottom: 10px; z-index: 1000; 
+        box-shadow: 0 10px 15px rgba(0,0,0,0.5), 0 0 20px rgba(255, 77, 77, 0.4);
+        transition: transform 0.1s ease-out;
+        will-change: transform, left;
+    }
+    .car.tilt-left { transform: rotate(-6deg) skewX(-3deg); }
+    .car.tilt-right { transform: rotate(6deg) skewX(3deg); }
+
+    .car::before, .car::after {
+        content: ''; position: absolute; top: -2px; width: 10px; height: 6px;
+        background: #fff; border-radius: 50%; filter: blur(2px); box-shadow: 0 0 15px #fff;
+    }
+    .car::before { left: 6px; } .car::after { right: 6px; }
+
+    /* Enemy Trucks */
+    .enemy {
+        width: 60px; height: 90px; position: absolute;
+        border-radius: 10px; box-shadow: 0 9px 18px rgba(0,0,0,0.45);
+        border: 1px solid rgba(200,200,255,0.25);
+        background: linear-gradient(180deg, #2c3e50 0%, #34495e 40%, #2c3e50 100%);
+        overflow: hidden;
+        animation: glow 2s infinite alternate;
+    }
+
+    .enemy::before {
+        content: '';
+        position: absolute;
+        bottom: 8px;
+        left: 8px;
+        width: 44px;
+        height: 14px;
+        background: linear-gradient(90deg, #333 0%, #666 50%, #333 100%);
+        border-radius: 8px;
+        box-shadow: inset 0 0 6px rgba(0,0,0,0.6);
+    }
+
+    .enemy::after {
+        content: '';
+        position: absolute;
+        bottom: 4px;
+        left: 12px;
+        width: 12px;
+        height: 12px;
+        background: #111;
+        border: 2px solid #666;
+        border-radius: 50%;
+        box-shadow: 20px 0 0 #111 inset, 20px 0 0 2px #666 inset;
+    }
+
+    @keyframes glow { from { filter: brightness(1); } to { filter: brightness(1.25); } }
+
+    /* Speed Streaks (Warp Effect) */
+    .streak {
+        position: absolute;
+        width: 2px;
+        height: 30px;
+        background: rgba(255, 255, 255, 0.3);
+        pointer-events: none;
+        z-index: 1;
+    }
+
+    .roadEdge {
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        width: 30px;
+        background: linear-gradient(90deg, #333 0%, #444 10%, #222 33%, #444 66%, #333 100%);
+        left: 15px;
+        z-index: 0;
+        box-shadow: inset 0 0 20px rgba(0,0,0,0.8);
+    }
+    .roadEdge.right { right: 15px; left: auto; }
+
+    .roadLine { 
+        width: 8px; height: 80px; 
+        background: linear-gradient(180deg, rgba(255,255,255,0.8) 0%, rgba(255,255,255,0.1) 50%, rgba(255,255,255,0.8) 100%); 
+        position: absolute; 
+        border-radius: 4px; 
+        box-shadow: 0 0 15px rgba(255,255,255,0.2), 0 0 30px rgba(255,255,255,0.08);
+        filter: drop-shadow(0 0 6px rgba(255,255,255,0.3));
+        opacity: 0.8;
+    }
+
+    .roadMarker {
+        position: absolute;
+        width: 18px;
+        height: 14px;
+        background: rgba(255,255,255,0.13);
+        border: 1px solid rgba(255,255,255,0.35);
+        border-radius: 2px;
+        box-shadow: inset 0 0 10px rgba(255,255,255,0.2);
+        filter: blur(0.5px);
+    }
+
+    /* Start Screen & UI */
+    #startScreen { 
+        position: absolute; width: 100%; height: 100%; 
+        background: rgba(0,0,0,0.95); color: white; 
+        display: flex; justify-content: center; align-items: center; 
+        flex-direction: column; z-index: 2000; padding: 20px; box-sizing: border-box;
+        text-align: center;
+    }
+
+    .instruction-card {
+        background: rgba(255,255,255,0.05);
+        padding: 15px; border-radius: 15px; margin-bottom: 20px;
+        width: 80%; border: 1px solid rgba(255,255,255,0.1);
+    }
+
+    .instruction-item { display: flex; align-items: center; gap: 15px; margin: 10px 0; font-size: 14px; color: #ccc; }
+    .key-cap { background: #444; padding: 4px 8px; border-radius: 4px; border-bottom: 3px solid #222; color: white; font-family: monospace; font-weight: bold; }
+
+    .mode-selector { margin: 10px 0 25px 0; display: flex; gap: 12px; }
+    .mode-option { cursor: pointer; padding: 10px 18px; border-radius: 10px; background: #222; transition: 0.3s; border: 1px solid transparent; }
+    .mode-option.active { border-color: #00ffcc; color: #00ffcc; box-shadow: 0 0 15px rgba(0,255,204,0.3); }
+
+    .start-btn {
+        padding: 15px 45px; background: #27ae60; border: none; 
+        color: white; border-radius: 30px; cursor: pointer; 
+        font-weight: bold; letter-spacing: 1px; box-shadow: 0 5px 15px rgba(39, 174, 96, 0.4);
+        width: 80%; transition: transform 0.2s, background 0.2s;
+    }
+    .start-btn:hover { transform: scale(1.05); background: #2ecc71; }
+
+    #levelUpPop {
+        position: absolute; top: 40%; width: 100%; text-align: center;
+        color: #ffcc00; font-size: 28px; font-weight: 900;
+        text-shadow: 0 0 20px #000; display: none; z-index: 1500;
+        pointer-events: none; animation: pop 1s ease-out forwards;
+        letter-spacing: 4px;
+    }
+
+    @keyframes pop { 0% { opacity: 0; transform: scale(0.5); } 50% { opacity: 1; transform: scale(1.3); } 100% { opacity: 0; transform: scale(1); } }
+
+    /* Collision Shake */
+    @keyframes shake {
+        0% { transform: translate(1px, 1px); }
+        20% { transform: translate(-3px, 0px); }
+        40% { transform: translate(3px, 2px); }
+        60% { transform: translate(-3px, 1px); }
+        80% { transform: translate(3px, 1px); }
+        100% { transform: translate(0, 0); }
+    }
+    .crash-shake { animation: shake 0.4s cubic-bezier(.36,.07,.19,.97) both; }
+
+    .leaderboard { width: 90%; background: rgba(255,255,255,0.05); border-radius: 10px; padding: 10px; margin-top: 15px; font-size: 14px; }
+    .leaderboard h3 { margin: 5px 0; color: #00ffcc; font-size: 16px; }
+    .score-entry { display: flex; justify-content: space-between; padding: 4px 10px; border-bottom: 1px solid rgba(255,255,255,0.1); }
+
+    #controls { position: absolute; bottom: 30px; width: 100%; display: flex; justify-content: space-around; z-index: 1001; pointer-events: none; }
+    .ctrlBtn { width: 70px; height: 70px; background: rgba(255,255,255,0.1); backdrop-filter: blur(5px); border-radius: 50%; pointer-events: auto; color: white; font-size: 28px; border: 1px solid rgba(255,255,255,0.2); }
+</style>
+</head>
+
+<body>
+
+<div id="gameArea">
+    <div id="uiBar">
+        <div id="scoreGroup">
+            <div id="score">SCORE: 0</div>
+            <div id="level">LVL: 1 / 10</div>
+        </div>
+        <div class="btnGroup">
+            <button id="muteBtn" onclick="toggleMute()">🔊</button>
+            <button id="pauseBtn" onclick="togglePause()">⏸</button>
+            <button id="restartBtn" onclick="restartGame()">🔄</button>
+        </div>
+    </div>
+
+    <div id="levelUpPop">LEVEL UP!</div>
+
+    <div id="controls">
+        <button class="ctrlBtn" id="leftBtn">◀</button>
+        <button class="ctrlBtn" id="rightBtn">▶</button>
+    </div>
+
+    <div id="startScreen">
+        <h1 style="color:#ffcc00; font-size: 2.2em; margin-bottom: 20px; text-shadow: 0 0 20px rgba(255,204,0,0.5);">RUSH_GAME</h1>
+        
+        <div class="instruction-card">
+            <div class="instruction-item">
+                <span class="key-cap">←</span> <span class="key-cap">→</span>
+                <span>Move & Lean Car</span>
+            </div>
+            <div class="instruction-item">
+                <span class="key-cap">P</span>
+                <span>Pause Game</span>
+            </div>
+        </div>
+
+        <p style="margin: 0; opacity: 0.6; font-size: 12px;">SELECT ENVIRONMENT</p>
+        <div class="mode-selector">
+            <div class="mode-option active" id="dayOpt" onclick="setMode('day')">☀️ Day</div>
+            <div class="mode-option" id="nightOpt" onclick="setMode('night')">🌙 Night</div>
+        </div>
+        
+        <button class="start-btn" onclick="startGame()">START RACE</button>
+    </div>
+</div>
+
+<script>
+// --- AUDIO ENGINE ---
+const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+let isMuted = false;
+
+function playSound(type) {
+    if (isMuted) return;
+    const oscillator = audioCtx.createOscillator();
+    const gainNode = audioCtx.createGain();
+    oscillator.connect(gainNode);
+    gainNode.connect(audioCtx.destination);
+
+    if (type === 'start' || type === 'levelup') {
+        oscillator.type = 'sawtooth';
+        oscillator.frequency.setValueAtTime(type === 'start' ? 100 : 300, audioCtx.currentTime);
+        oscillator.frequency.exponentialRampToValueAtTime(800, audioCtx.currentTime + 0.5);
+        gainNode.gain.setValueAtTime(0.1, audioCtx.currentTime);
+        gainNode.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.5);
+        oscillator.start(); oscillator.stop(audioCtx.currentTime + 0.5);
+    } else if (type === 'crash') {
+        oscillator.type = 'triangle';
+        oscillator.frequency.setValueAtTime(150, audioCtx.currentTime);
+        oscillator.frequency.linearRampToValueAtTime(40, audioCtx.currentTime + 0.4);
+        gainNode.gain.setValueAtTime(0.5, audioCtx.currentTime);
+        gainNode.gain.linearRampToValueAtTime(0.01, audioCtx.currentTime + 0.4);
+        oscillator.start(); oscillator.stop(audioCtx.currentTime + 0.4);
+    }
+}
+
+function toggleMute() {
+    isMuted = !isMuted;
+    document.getElementById('muteBtn').innerText = isMuted ? "🔇" : "🔊";
+}
+
+// --- GAME LOGIC ---
+const gameArea = document.getElementById("gameArea");
+const startScreen = document.getElementById("startScreen");
+const pauseBtn = document.getElementById("pauseBtn");
+const levelDisplay = document.getElementById("level");
+const levelPop = document.getElementById("levelUpPop");
+
+let player = { speed: 5, score: 0, start: false, isPaused: false, currentLevel: 1, x: 150 };
+let keys = { ArrowLeft: false, ArrowRight: false };
+let selectedMode = 'day';
+
+function setMode(mode) {
+    selectedMode = mode;
+    document.getElementById('dayOpt').classList.toggle('active', mode === 'day');
+    document.getElementById('nightOpt').classList.toggle('active', mode === 'night');
+    gameArea.style.background = mode === 'night' ? 
+        'linear-gradient(90deg, #050505 0%, #111 50%, #050505 100%)' : 
+        'linear-gradient(90deg, #1a1a1a 0%, #222 50%, #1a1a1a 100%)';
+}
+
+function startGame() {
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    playSound('start');
+    startScreen.style.display = "none";
+    setupGame();
+}
+
+function setupGame() {
+    document.querySelectorAll(".roadLine, .enemy, .car, .streak").forEach(e => e.remove());
+    player.start = true; player.score = 0; player.speed = 5; player.isPaused = false; player.currentLevel = 1;
+    levelDisplay.innerText = "LVL: 1 / 10";
+    
+    let car = document.createElement("div"); car.className = "car";
+    gameArea.appendChild(car); player.x = 150;
+    
+    // Add dynamic road edges for better street context
+    let edgeL = document.createElement("div"); edgeL.className = "roadEdge"; gameArea.appendChild(edgeL);
+    let edgeR = document.createElement("div"); edgeR.className = "roadEdge right"; gameArea.appendChild(edgeR);
+
+    // Central lane markers (moving road texture)
+    for (let i = 0; i < 5; i++) {
+        let line = document.createElement("div"); line.className = "roadLine";
+        line.y = i * 160; line.style.top = line.y + "px"; line.style.left = "172px"; gameArea.appendChild(line);
+    }
+    for (let i = 0; i < 10; i++) {
+        let marker = document.createElement("div"); marker.className = "roadMarker";
+        marker.y = i * 90; marker.style.top = marker.y + "px";
+        marker.style.left = (i % 2 === 0 ? 112 : 232) + "px";
+        gameArea.appendChild(marker);
+    }
+    for (let i = 0; i < 3; i++) {
+        let enemy = document.createElement("div"); enemy.className = "enemy";
+        enemy.y = (i + 1) * -300; enemy.style.left = Math.floor(Math.random() * 280) + "px";
+        enemy.style.top = enemy.y + "px";
+        enemy.style.background = ['#f1c40f', '#9b59b6', '#3498db'][Math.floor(Math.random()*3)];
+        gameArea.appendChild(enemy);
+    }
+    window.requestAnimationFrame(gameLoop);
+}
+
+function createStreak() {
+    const streak = document.createElement("div");
+    streak.className = "streak";
+    streak.style.left = Math.random() * 350 + "px";
+    streak.style.top = "-30px";
+    gameArea.appendChild(streak);
+    
+    let streakSpeed = player.speed * 2.5;
+    let pos = -30;
+    
+    function move() {
+        if (!player.start || player.isPaused) { streak.remove(); return; }
+        pos += streakSpeed;
+        streak.style.top = pos + "px";
+        if (pos < 900) requestAnimationFrame(move);
+        else streak.remove();
+    }
+    move();
+}
+
+function moveEnemies(car) {
+    document.querySelectorAll(".enemy").forEach(enemy => {
+        if (isCollide(car, enemy)) {
+            playSound('crash');
+            endGame();
+        }
+        if (enemy.y >= 800) { 
+            enemy.y = -300; 
+            enemy.style.left = Math.floor(Math.random() * 280) + "px"; 
+        }
+        enemy.y += player.speed; enemy.style.top = enemy.y + "px";
+    });
+}
+
+function isCollide(a, b) {
+    let aRect = a.getBoundingClientRect();
+    let bRect = b.getBoundingClientRect();
+    return !(aRect.bottom < bRect.top || aRect.top > bRect.bottom || aRect.right < bRect.left || aRect.left > bRect.right);
+}
+
+function gameLoop() {
+    if (player.start && !player.isPaused) {
+        let car = document.querySelector(".car");
+
+        // --- ENHANCED ANIMATION: Lean/Tilt ---
+        if (keys.ArrowLeft) car.classList.add('tilt-left');
+        else car.classList.remove('tilt-left');
+        
+        if (keys.ArrowRight) car.classList.add('tilt-right');
+        else car.classList.remove('tilt-right');
+
+        // --- ENHANCED ANIMATION: Warp Streaks ---
+        if (Math.random() < (0.02 * player.currentLevel)) createStreak();
+
+        document.querySelectorAll(".roadLine").forEach(line => {
+            if (line.y >= 780) line.y -= 780;
+            line.y += player.speed; line.style.top = line.y + "px";
+            line.style.transform = `scale(${1 + Math.min(player.currentLevel * 0.02, 0.35)})`;
+        });
+
+        document.querySelectorAll(".roadMarker").forEach(marker => {
+            if (marker.y >= 780) marker.y -= 780;
+            marker.y += player.speed * 1.1;
+            marker.style.top = marker.y + "px";
+            marker.style.opacity = 0.35 + 0.65 * Math.sin(marker.y / 120);
+        });
+
+        moveEnemies(car);
+        
+        if (keys.ArrowLeft && player.x > 0) player.x -= (player.speed * 0.8 + 2);
+        if (keys.ArrowRight && player.x < 300) player.x += (player.speed * 0.8 + 2);
+        
+        car.style.left = player.x + "px";
+        player.score++;
+        
+        let newLevel = Math.floor(player.score / 1000) + 1;
+        if (newLevel > player.currentLevel && player.currentLevel < 10) {
+            player.currentLevel = newLevel;
+            player.speed += 1.2;
+            levelDisplay.innerText = `LVL: ${player.currentLevel} / 10`;
+            showLevelUp();
+            playSound('levelup');
+        }
+
+        document.getElementById("score").innerText = "SCORE: " + player.score;
+        window.requestAnimationFrame(gameLoop);
+    }
+}
+
+function showLevelUp() {
+    levelPop.style.display = "block";
+    setTimeout(() => { levelPop.style.display = "none"; }, 1000);
+}
+
+function updateLeaderboard(finalScore) {
+    let scores = JSON.parse(localStorage.getItem('rushGameScores')) || [];
+    scores.push(finalScore);
+    scores.sort((a, b) => b - a);
+    scores = scores.slice(0, 5);
+    localStorage.setItem('rushGameScores', JSON.stringify(scores));
+    return scores;
+}
+
+function endGame() {
+    player.start = false;
+    // --- ENHANCED ANIMATION: Screen Shake ---
+    gameArea.classList.add('crash-shake');
+    
+    setTimeout(() => {
+        const topScores = updateLeaderboard(player.score);
+        gameArea.classList.remove('crash-shake');
+        
+        let leaderboardHTML = topScores.map((s, i) => `
+            <div class="score-entry">
+                <span>#${i+1}</span>
+                <span>${s}</span>
+            </div>
+        `).join('');
+
+        startScreen.style.display = "flex";
+        startScreen.innerHTML = `
+            <h1 style="color:#e74c3c; margin: 0;">💥 CRASHED!</h1>
+            <p style="font-size:1.2em; color:#fff; margin: 10px 0;">FINAL SCORE: ${player.score}</p>
+            <div class="leaderboard">
+                <h3>🏆 TOP SCORES</h3>
+                ${leaderboardHTML}
+            </div>
+            <button class="start-btn" style="margin-top:20px;" onclick="location.reload()">TRY AGAIN</button>
+        `;
+    }, 400);
+}
+
+function togglePause() {
+    if (!player.start) return;
+    player.isPaused = !player.isPaused;
+    pauseBtn.innerText = player.isPaused ? "▶️" : "⏸";
+    if (!player.isPaused) window.requestAnimationFrame(gameLoop);
+}
+
+function restartGame() { location.reload(); }
+
+document.addEventListener("keydown", e => { keys[e.key] = true; if(e.key.toLowerCase() === "p") togglePause(); });
+document.addEventListener("keyup", e => keys[e.key] = false);
+
+document.getElementById("leftBtn").addEventListener("touchstart", (e) => { e.preventDefault(); keys.ArrowLeft = true; });
+document.getElementById("leftBtn").addEventListener("touchend", () => keys.ArrowLeft = false);
+document.getElementById("rightBtn").addEventListener("touchstart", (e) => { e.preventDefault(); keys.ArrowRight = true; });
+document.getElementById("rightBtn").addEventListener("touchend", () => keys.ArrowRight = false);
+</script>
+</body>
+</html>
